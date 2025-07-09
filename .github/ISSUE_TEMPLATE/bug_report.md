@@ -3,7 +3,7 @@ name: Bug report
 about: Always include a minimal, reproducible test case. If I cannot reproduce the
   bug, then I cannot fix it!
 title: ''
-labels: bug
+labels: bug, bug report, type::bug report
 assignees: ''
 
 ---
