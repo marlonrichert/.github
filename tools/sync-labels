@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Gives a repo the shared label set and sets issue types from the labels `bug`
-# and `enhancement`. Deletes every other label that no item has, and archives
-# the rest, so items keep them.
+# Gives a repo the shared label set, and replaces the labels `bug` and
+# `enhancement` with issue types. Deletes every other label that no item has,
+# and archives the rest, so items keep them.
 set -euo pipefail
 
 if (( $# != 1 )); then
@@ -41,8 +41,15 @@ set_type() {
   gh issue edit $numbers --repo "$repo" --type "$1"
   return 0
 }
-set_type Bug bug
-set_type Feature enhancement
+
+# Labels that issue types replace, in order of precedence. Deleted afterward.
+converted=( 'bug|Bug' 'enhancement|Feature' )
+declare -A obsolete=()
+for pair in "${converted[@]}"; do
+  IFS='|' read -r name type <<< "$pair"
+  obsolete[$name]=1
+  set_type "$type" "$name"
+done
 
 # Prints how many issues, PRs and discussions have label $1.
 label_uses() {
@@ -52,7 +59,7 @@ label_uses() {
       i: search( query: $q, type: ISSUE ) { issueCount }
       d: search( query: $q, type: DISCUSSION ) { discussionCount }
     }' --jq '.data.i.issueCount + .data.d.discussionCount'
-  return 0
+  return
 }
 
 # Fetch all pages before deleting, which would shift later pages.
@@ -64,7 +71,9 @@ while IFS=$'\t' read -r name uri archived_at; do
   [[ -v keep[${name,,}] ]] &&
     continue
 
-  uses=$( label_uses "$name" )
+  uses=0
+  [[ -v obsolete[${name,,}] ]] ||
+    uses=$( label_uses "$name" )
   if (( uses == 0 )); then
     gh label delete "$name" --repo "$repo" --yes
   elif [[ -z $archived_at ]]; then
