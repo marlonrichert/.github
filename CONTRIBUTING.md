@@ -20,7 +20,6 @@ The most helpful way to report a bug is to provide me with
 reporting a bug on contains a bug report template, then please *follow the bug report template to the letter.* Remember,
 if I cannot reproduce the bug, then I cannot fix it.
 
-Suggestions are welcome, too, but before opening a new feature request, please consider starting a *discussion* about your ideas
-first.
+Suggestions are welcome, too, but before opening a feature request, please start a discussion about your idea in the *Open discussion* category.
 
 
