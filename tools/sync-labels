@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Gives a repo the shared label set and sets issue types from the labels `bug`
+# and `enhancement`. Deletes every other label that no item has, and archives
+# the rest, so items keep them.
+set -euo pipefail
+
+if (( $# != 1 )); then
+  echo "usage: ${0##*/} <owner>/<repo>" >&2
+  exit 2
+fi
+repo=$1
+
+labels=(
+  'good first issue|7057ff|Good for newcomers'
+  'help wanted|008672|Contributions are welcome'
+  'needs info|d876e3|Waiting for the author to provide more information'
+  'breaking change|b60205|Breaks backward compatibility'
+  'documentation|0075ca|Improvements or additions to documentation'
+  'performance|fbca04|Speed or resource use'
+)
+declare -A keep=()
+for label in "${labels[@]}"; do
+  IFS='|' read -r name color description <<< "$label"
+  keep[${name,,}]=1
+  gh label create "$name" --repo "$repo" --color "$color" \
+      --description "$description" --force
+done
+
+# Sets type $1 on each issue, open or closed, with label $2 and no type yet.
+# Uses REST, because `gh issue list --label` skips archived labels.
+set_type() {
+  local numbers=
+  numbers=$(
+    gh api --paginate "repos/$repo/issues?labels=$2&state=all&per_page=100" \
+        --jq '.[] | select( .pull_request == null and .type == null ) | .number'
+  )
+  [[ -n $numbers ]] ||
+    return 0
+
+  # shellcheck disable=SC2086 # Pass each number as its own argument.
+  gh issue edit $numbers --repo "$repo" --type "$1"
+  return 0
+}
+set_type Bug bug
+set_type Feature enhancement
+
+# Prints how many issues, PRs and discussions have label $1.
+label_uses() {
+  # shellcheck disable=SC2016 # $q is a GraphQL variable.
+  gh api graphql -f q="repo:$repo label:\"$1\"" -f query='
+    query( $q: String! ) {
+      i: search( query: $q, type: ISSUE ) { issueCount }
+      d: search( query: $q, type: DISCUSSION ) { discussionCount }
+    }' --jq '.data.i.issueCount + .data.d.discussionCount'
+  return 0
+}
+
+# Fetch all pages before deleting, which would shift later pages.
+all_labels=$(
+  gh api --paginate "repos/$repo/labels?per_page=100" \
+      --jq '.[] | [ .name, ( .name | @uri ), .archived_at ] | @tsv'
+)
+while IFS=$'\t' read -r name uri archived_at; do
+  [[ -v keep[${name,,}] ]] &&
+    continue
+
+  uses=$( label_uses "$name" )
+  if (( uses == 0 )); then
+    gh label delete "$name" --repo "$repo" --yes
+  elif [[ -z $archived_at ]]; then
+    gh api -X PATCH "repos/$repo/labels/$uri" -F archived=true --silent
+    echo "Archived label $name"
+  fi
+done <<< "$all_labels"
+
+exit 0
