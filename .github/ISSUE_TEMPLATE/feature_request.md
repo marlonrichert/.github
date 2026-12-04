@@ -3,7 +3,7 @@ name: Feature request
 about: Don't suggest more than one idea per issue. If you have lots of ideas or suggestions,
   please start a Discussion instead.
 title: ''
-labels: enhancement, feature request, type::feature request
+type: Feature
 assignees: ''
 
 ---
